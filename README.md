@@ -83,6 +83,17 @@ The script downloads the platforms into `platforms/`, creates certificates, pass
 | DFIR-IRIS | https://localhost:8443 |
 | MISP | http://localhost:8081 |
 
+### Monitor another computer
+
+Run the platforms on one computer and a Wazuh agent on the one you want to watch:
+
+```bash
+./install.sh agents        # open ports 1514 and 1515, print the Windows agent commands
+./install.sh agents list   # show which agents are connected
+```
+
+Agents need the enrollment password that the command prints. The monitored computer opens the connection, so it must be able to reach the server's address. An agent's real Windows events use Wazuh's built-in rules; the eight lab rules read only the synthetic `dfir-lab:` lines.
+
 ### Connect Shuffle
 
 This part is done by hand in Shuffle after `./install.sh full`:

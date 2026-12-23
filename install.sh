@@ -6,6 +6,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 P="$ROOT/platforms"
 export LAB_ROOT="$ROOT"
+WAZUH_VERSION=4.14.10
+# 0.0.0.0 once './install.sh agents' has opened the agent ports.
+LAB_AGENT_BIND="$(sed -n 's/^LAB_AGENT_BIND=//p' "$ROOT/.env" 2>/dev/null | head -1)" || true
+export LAB_AGENT_BIND="${LAB_AGENT_BIND:-127.0.0.1}"
 
 usage() {
   cat <<'U'
@@ -13,6 +17,9 @@ Usage: ./install.sh <command>
   core            Wazuh and the playbook (about 6 GB of RAM for Docker)
   full            core plus Shuffle, DFIR-IRIS and MISP (about 16 GB)
   shuffle <url>   connect Wazuh to your Shuffle webhook URL
+  agents          let other computers connect to Wazuh, and print the Windows agent commands
+  agents off      accept agents from this computer only
+  agents list     list the connected agents
   send            send the lab stories to Wazuh and list the alerts
   creds           print addresses and logins
   status          show the containers
@@ -81,7 +88,7 @@ install_core() {
     set_kv "$ROOT/.env" LAB_TOKEN "$(hex 16)"
   fi
 
-  fetch wazuh-docker https://github.com/wazuh/wazuh-docker.git v4.14.10
+  fetch wazuh-docker https://github.com/wazuh/wazuh-docker.git "v$WAZUH_VERSION"
   local w="$P/wazuh-docker/single-node"
   local conf="$w/config/wazuh_cluster/wazuh_manager.conf"
   if ! has_certs "$w"; then
@@ -170,6 +177,49 @@ connect_shuffle() {
   say "Wazuh now sends the lab alerts to Shuffle"
 }
 
+agents() {
+  local conf pass
+  conf="$P/wazuh-docker/single-node/config/wazuh_cluster/wazuh_manager.conf"
+  [ -f "$conf" ] && [ -f "$ROOT/.env" ] || die "Run './install.sh core' first."
+  case "${1:-on}" in
+    list) wazuh exec -T wazuh.manager /var/ossec/bin/agent_control -l; return ;;
+    off)  set_kv "$ROOT/.env" LAB_AGENT_BIND 127.0.0.1; export LAB_AGENT_BIND=127.0.0.1
+          recreate_manager; say "Only this computer can reach the agent ports now"; return ;;
+    on)   ;;
+    *)    die "Use 'agents', 'agents off' or 'agents list'." ;;
+  esac
+  pass="$(get_kv "$ROOT/.env" LAB_AGENT_PASSWORD)"
+  if [ -z "$pass" ]; then pass="$(hex 16)"; set_kv "$ROOT/.env" LAB_AGENT_PASSWORD "$pass"; fi
+  sed 's#<use_password>no</use_password>#<use_password>yes</use_password>#' "$conf" > "$conf.tmp"
+  cat "$conf.tmp" > "$conf"; rm -f "$conf.tmp"
+  grep -q '<use_password>yes</use_password>' "$conf" || die "Could not turn on the enrollment password; the ports stay closed."
+  set_kv "$ROOT/.env" LAB_AGENT_BIND 0.0.0.0; export LAB_AGENT_BIND=0.0.0.0
+  recreate_manager
+  # Written before the ports are useful: without the right password an agent cannot enroll.
+  printf '%s\n' "$pass" | wazuh exec -T wazuh.manager sh -c \
+    'umask 027; cat > /var/ossec/etc/authd.pass; chown root:wazuh /var/ossec/etc/authd.pass; chmod 640 /var/ossec/etc/authd.pass'
+  recreate_manager
+  cat <<X
+
+Agents can now connect on TCP ports 1514 and 1515. The dashboard and all other ports stay local.
+
+On the computer to monitor, in PowerShell as Administrator. Replace LAPTOP_IP with this
+computer's address as seen from there:
+
+  \$laptop = "LAPTOP_IP"
+  Test-NetConnection \$laptop -Port 1515
+  Test-NetConnection \$laptop -Port 1514
+
+Go on only if both say TcpTestSucceeded : True.
+
+  Invoke-WebRequest https://packages.wazuh.com/4.x/windows/wazuh-agent-$WAZUH_VERSION-1.msi -OutFile \$env:TEMP\\wazuh-agent.msi
+  Start-Process msiexec.exe -Wait -ArgumentList "/i \$env:TEMP\\wazuh-agent.msi /q WAZUH_MANAGER=\$laptop WAZUH_REGISTRATION_PASSWORD=$pass"
+  Start-Service WazuhSvc
+
+Then check here with: ./install.sh agents list
+X
+}
+
 send_lab() {
   local before i st
   say "Waiting for Wazuh"
@@ -208,7 +258,8 @@ creds() {
     echo "DFIR-IRIS  https://localhost:8443   administrator / $(get_kv "$P/iris-web/.env" IRIS_ADM_PASSWORD)"
     echo "MISP       http://localhost:8081    admin@admin.test / $(get_kv "$P/misp-docker/.env" ADMIN_PASSWORD)"
   fi
-  echo "Every port listens on this computer only."
+  if [ "$LAB_AGENT_BIND" = 127.0.0.1 ]; then echo "Every port listens on this computer only."
+  else echo "Ports 1514 and 1515 accept agents from the network. All other ports are local."; fi
 }
 
 each() { # run a compose command for every installed platform
@@ -221,6 +272,7 @@ case "${1:-}" in
   core)    preflight 6;  install_core; creds ;;
   full)    preflight 15; install_core; install_platforms; creds ;;
   shuffle) connect_shuffle "${2:-}" ;;
+  agents)  agents "${2:-on}" ;;
   send)    send_lab ;;
   creds)   creds ;;
   status)  each ps ;;
