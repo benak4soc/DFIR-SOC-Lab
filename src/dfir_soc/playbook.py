@@ -19,6 +19,11 @@ RECOMMENDATIONS = {
 }
 
 
+# The Windows rules carry the same advice as the lab rule they mirror.
+for _windows, _lab in {"100212": "100202", "100312": "100301", "100712": "100701", "100812": "100801"}.items():
+    RECOMMENDATIONS[_windows] = RECOMMENDATIONS[_lab]
+
+
 def unwrap(alert):
     """Return the Wazuh alert itself. Wazuh's Shuffle integration nests it under all_fields."""
     inner = alert.get("all_fields")
@@ -33,11 +38,28 @@ def _field(data, name):
     return data.get(f"dfir.{name}") or data.get(name) or ""
 
 
+def _normalize(alert):
+    """Give Windows logon and file-monitoring alerts the same field names as the lab lines."""
+    data = dict(alert.get("data") or {})
+    event = (data.get("win") or {}).get("eventdata") or {}
+    if event:
+        address = event.get("ipAddress") or ""
+        data.setdefault("srcuser", event.get("targetUserName") or "")
+        data.setdefault("srcip", "" if address == "-" else address)
+    file = alert.get("syscheck") or {}
+    if file:
+        data.setdefault("srcuser", file.get("uname_after") or "")
+        data.setdefault("sha256", file.get("sha256_after") or "")
+        data.setdefault("path", file.get("path") or "")
+    return data
+
+
 def handle_alert(alert, iris, misp):
     alert = unwrap(alert)
     rule = alert.get("rule") or {}
     rule_id = str(rule.get("id", ""))
-    data = alert.get("data") or {}
+    data = _normalize(alert)
+    host = (alert.get("agent") or {}).get("name") or "-"
     user = data.get("srcuser") or data.get("dstuser") or "unknown"
     indicators = _indicators(data)
     enrichment = []
@@ -46,7 +68,7 @@ def handle_alert(alert, iris, misp):
             enrichment.append(misp.lookup(value))
     title = rule.get("description") or RECOMMENDATIONS.get(rule_id, "DFIR lab alert")
     recommendation = RECOMMENDATIONS.get(rule_id, "Review the alert and record the decision in the case.")
-    description = _description(title, user, indicators, enrichment, recommendation)
+    description = _description(title, user, host, indicators, enrichment, recommendation)
     soc_id = f"DFIR-{rule_id}-{user}"
     plan = {
         "rule_id": rule_id,
@@ -87,10 +109,11 @@ def _indicators(data):
     }
 
 
-def _description(title, user, indicators, enrichment, recommendation):
+def _description(title, user, host, indicators, enrichment, recommendation):
     lines = [
         title,
         f"User: {user}",
+        f"Host: {host}",
         f"Source IP: {indicators['srcip'] or '-'}",
         f"Country: {indicators['country'] or '-'}",
         f"SHA-256: {indicators['sha256'] or '-'}",

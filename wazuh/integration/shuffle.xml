@@ -4,7 +4,7 @@
   <integration>
     <name>shuffle</name>
     <hook_url>http://shuffle-backend:5001/api/v1/hooks/webhook_REPLACE_ME</hook_url>
-    <rule_id>100101,100202,100301,100401,100501,100601,100701,100801</rule_id>
+    <rule_id>100101,100202,100301,100401,100501,100601,100701,100801,100212,100312,100712,100812</rule_id>
     <alert_format>json</alert_format>
   </integration>
 </ossec_config>

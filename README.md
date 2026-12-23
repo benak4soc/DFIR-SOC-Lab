@@ -92,7 +92,34 @@ Run the platforms on one computer and a Wazuh agent on the one you want to watch
 ./install.sh agents list   # show which agents are connected
 ```
 
-Agents need the enrollment password that the command prints. The monitored computer opens the connection, so it must be able to reach the server's address. An agent's real Windows events use Wazuh's built-in rules; the eight lab rules read only the synthetic `dfir-lab:` lines.
+Agents need the enrollment password that the command prints. The monitored computer opens the connection, so it must be able to reach the server's address. 
+Wazuh's built-in rules cover the agent's events. `wazuh/rules/dfir-windows-rules.xml` adds the lab detections that real Windows data supports:
+
+| Rule | Lab rule | What it reports |
+|---|---|---|
+| 100212 | 100202 | Five failed logons for one account within five minutes, then a success |
+| 100312 | 100301 | Three failed logons, then a remote success from another address |
+| 100712 | 100701 | The EICAR test file written to `C:\dfir-lab` or a user's Downloads folder |
+| 100812 | 100801 | The EICAR test file written to a Startup folder |
+
+The other four have no Windows version. A logon event on a private network has no country (100101, 100501), a VPN gateway is a separate log source (100401), and 64-bit Windows cannot run the EICAR file (100601).
+
+Try the logon rule: enter a wrong password five times in Remote Desktop, then the right one. An account lockout policy may lock the account first. In the Wazuh dashboard, search for `rule.groups: dfir_lab`.
+
+Try the file rule on the monitored computer, in PowerShell as Administrator. Windows Defender removes EICAR at once, so this excludes one folder for the test:
+
+```powershell
+New-Item -ItemType Directory -Force C:\dfir-lab
+Restart-Service WazuhSvc
+Add-MpPreference -ExclusionPath C:\dfir-lab
+```
+
+Wait about five minutes for the first file scan to finish. Save the 68-character test string from [eicar.org](https://www.eicar.org/download-anti-malware-testfile/) as `C:\dfir-lab\eicar.com`, check for the alert, then clean up:
+
+```powershell
+Remove-Item C:\dfir-lab\eicar.com
+Remove-MpPreference -ExclusionPath C:\dfir-lab
+```
 
 ### Connect Shuffle
 

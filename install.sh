@@ -110,7 +110,7 @@ X
   say "Starting Wazuh and the playbook"
   wazuh up -d
   recreate_manager
-  playbook up -d
+  playbook up -d --force-recreate   # reloads the code after an update
 }
 
 install_platforms() {

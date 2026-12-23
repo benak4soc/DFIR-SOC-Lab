@@ -118,3 +118,37 @@ def test_decoder_matches_the_syslog_program_name():
     # Wazuh strips "dfir-lab:" from the message before decoding, so a prematch on it never hits.
     decoder = Path(__file__).parents[1] / "wazuh" / "decoders" / "dfir-lab-decoder.xml"
     assert "<program_name>^dfir-lab$</program_name>" in decoder.read_text(encoding="utf-8")
+
+
+def test_playbook_reads_windows_logon_and_file_alerts():
+    # Shapes captured from Wazuh 4.14.10.
+    logon = {"rule": {"id": "100312", "description": "x"}, "agent": {"name": "WINPC"},
+             "data": {"win": {"eventdata": {"targetUserName": "winuser", "ipAddress": "10.10.20.9"}}}}
+    plan = handle_alert(logon, iris=None, misp=None)
+    assert plan["soc_id"] == "DFIR-100312-winuser"
+    assert "Host: WINPC" in plan["description"]
+    assert "Source IP: 10.10.20.9" in plan["description"]
+    logon["data"]["win"]["eventdata"]["ipAddress"] = "-"
+    assert "Source IP: -" in handle_alert(logon, iris=None, misp=None)["description"]
+
+    seen = []
+
+    class Misp:
+        def lookup(self, value):
+            seen.append(value)
+            return {"status": "miss", "value": value, "attributes": []}
+
+    file = {"rule": {"id": "100712", "description": "x"},
+            "syscheck": {"path": "c:\\dfir-lab\\a.com", "sha256_after": EICAR_SHA256, "uname_after": "winuser"}}
+    plan = handle_alert(file, iris=None, misp=Misp())
+    assert seen == [EICAR_SHA256]
+    assert "Path: c:\\dfir-lab\\a.com" in plan["description"]
+
+
+def test_windows_rules_are_forwarded_and_keep_the_built_in_brute_force_rule_working():
+    root = Path(__file__).parents[1] / "wazuh"
+    rules = (root / "rules" / "dfir-windows-rules.xml").read_text(encoding="utf-8")
+    forwarded = (root / "integration" / "shuffle.xml").read_text(encoding="utf-8")
+    for rule_id in ("100212", "100312", "100712", "100812"):
+        assert f'id="{rule_id}"' in rules and rule_id in forwarded
+    assert "<if_matched_sid>" not in rules

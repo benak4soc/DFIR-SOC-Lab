@@ -9,6 +9,8 @@ services:
     volumes:
       - ${LAB_ROOT}/wazuh/decoders/dfir-lab-decoder.xml:/wazuh-config-mount/etc/decoders/dfir-lab-decoder.xml:ro
       - ${LAB_ROOT}/wazuh/rules/dfir-lab-rules.xml:/wazuh-config-mount/etc/rules/dfir-lab-rules.xml:ro
+      - ${LAB_ROOT}/wazuh/rules/dfir-windows-rules.xml:/wazuh-config-mount/etc/rules/dfir-windows-rules.xml:ro
+      - ${LAB_ROOT}/deploy/agent.conf:/wazuh-config-mount/etc/shared/default/agent.conf:ro
       - ${LAB_ROOT}/deploy/dfir-lab.log:/wazuh-config-mount/logs/dfir-lab.log:ro
     networks: [default, lab]
   wazuh.indexer:

@@ -1,0 +1,46 @@
+<!--
+  The lab detections for real Windows agents. They extend Wazuh's own rules:
+  60122 failed logon (4625), 60106 successful logon (4624), 92651 successful remote logon,
+  550/554 file changed/added.
+  Frequency includes the current event: 6 means five failures, then this success.
+  Failures are matched by group, not by if_matched_sid 60122: that would stop Wazuh's own
+  brute-force rule 60204 from counting them.
+  Impossible travel, unusual country and VPN have no version here: a Windows logon event
+  has no country, and the VPN gateway is a different log source.
+-->
+<group name="dfir_lab,windows,">
+
+  <rule id="100212" level="12" frequency="6" timeframe="300">
+    <if_matched_group>authentication_failed</if_matched_group>
+    <if_sid>60106,92651</if_sid>
+    <same_field>win.eventdata.targetUserName</same_field>
+    <description>Windows: multiple logon failures followed by a success</description>
+    <options>no_full_log</options>
+    <group>authentication_failures,</group>
+  </rule>
+
+  <rule id="100312" level="12" frequency="4" timeframe="300">
+    <if_matched_group>authentication_failed</if_matched_group>
+    <if_sid>92651</if_sid>
+    <same_field>win.eventdata.targetUserName</same_field>
+    <different_field>win.eventdata.ipAddress</different_field>
+    <description>Windows: logon failures followed by a remote success from another address</description>
+    <options>no_full_log</options>
+    <group>authentication_failures,</group>
+  </rule>
+
+  <rule id="100712" level="10">
+    <if_sid>550,554</if_sid>
+    <field name="sha256" type="pcre2">(?i)^275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f$</field>
+    <description>EICAR test file written to disk on a monitored computer</description>
+    <group>eicar,</group>
+  </rule>
+
+  <rule id="100812" level="13">
+    <if_sid>100712</if_sid>
+    <field name="file" type="pcre2">(?i)[\\/]+Start Menu[\\/]+Programs[\\/]+Startup[\\/]+</field>
+    <description>EICAR test file placed in a Windows Startup folder</description>
+    <group>eicar,</group>
+  </rule>
+
+</group>
