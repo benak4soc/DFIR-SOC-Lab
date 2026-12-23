@@ -1,0 +1,21 @@
+# Lab changes to Shuffle: no host port for OpenSearch (it clashes with Wazuh), a smaller heap,
+# localhost-only ports, and the shared lab network.
+services:
+  shuffle-security:
+    ports: !override
+      - "127.0.0.1:3002:80"
+  frontend:
+    ports: !override
+      - "127.0.0.1:3001:80"
+      - "127.0.0.1:3443:443"
+  backend:
+    ports: !override
+      - "127.0.0.1:5001:5001"
+  opensearch:
+    ports: !reset []
+    environment:
+      - "OPENSEARCH_JAVA_OPTS=-Xms1g -Xmx1g"
+networks:
+  shuffle: !override
+    name: dfir-lab
+    external: true

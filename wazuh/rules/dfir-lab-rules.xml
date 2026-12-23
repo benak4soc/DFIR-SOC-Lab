@@ -6,7 +6,7 @@
 <group name="dfir_lab,">
 
   <rule id="100010" level="3">
-    <decoded_as>dfir-lab-fields</decoded_as>
+    <decoded_as>dfir-lab</decoded_as>
     <field name="dfir.action">^login$</field>
     <field name="dfir.result">^failure$</field>
     <field name="dfir.service">ssh|rdp|windows</field>
@@ -15,7 +15,7 @@
   </rule>
 
   <rule id="100011" level="3">
-    <decoded_as>dfir-lab-fields</decoded_as>
+    <decoded_as>dfir-lab</decoded_as>
     <field name="dfir.action">^login$</field>
     <field name="dfir.result">^success$</field>
     <field name="dfir.service">ssh|rdp|windows</field>
@@ -24,7 +24,7 @@
   </rule>
 
   <rule id="100020" level="3">
-    <decoded_as>dfir-lab-fields</decoded_as>
+    <decoded_as>dfir-lab</decoded_as>
     <field name="dfir.action">^login$</field>
     <field name="dfir.result">^failure$</field>
     <field name="dfir.service">^vpn$</field>
@@ -33,7 +33,7 @@
   </rule>
 
   <rule id="100021" level="3">
-    <decoded_as>dfir-lab-fields</decoded_as>
+    <decoded_as>dfir-lab</decoded_as>
     <field name="dfir.action">^login$</field>
     <field name="dfir.result">^success$</field>
     <field name="dfir.service">^vpn$</field>
@@ -45,26 +45,26 @@
        Shuffle then checks whether the implied speed is above 800 km/h. -->
   <rule id="100101" level="12" frequency="2" timeframe="3600">
     <if_matched_sid>100011</if_matched_sid>
-    <same_field>srcuser</same_field>
+    <same_srcuser />
     <not_same_field>dfir.country</not_same_field>
     <description>Impossible travel login detected</description>
     <group>impossible_travel,</group>
   </rule>
 
-  <!-- frequency counts earlier matches of the failure rule. Five failures, then this success. -->
-  <rule id="100202" level="12" frequency="5" timeframe="300">
+  <!-- Wazuh frequency includes the current event: 6 means five failures, then this success. -->
+  <rule id="100202" level="12" frequency="6" timeframe="300">
     <if_matched_sid>100010</if_matched_sid>
     <if_sid>100011</if_sid>
-    <same_field>srcuser</same_field>
+    <same_srcuser />
     <description>Multiple login failures followed by a success</description>
     <group>authentication_failures,</group>
   </rule>
 
-  <rule id="100301" level="12" frequency="3" timeframe="300">
+  <rule id="100301" level="12" frequency="4" timeframe="300">
     <if_matched_sid>100010</if_matched_sid>
     <if_sid>100011</if_sid>
-    <same_field>srcuser</same_field>
-    <not_same_field>srcip</not_same_field>
+    <same_srcuser />
+    <different_srcip />
     <description>Failures from one IP followed by success from another</description>
     <group>authentication_failures,</group>
   </rule>
@@ -72,8 +72,8 @@
   <rule id="100401" level="12" frequency="2" timeframe="600">
     <if_matched_sid>100020</if_matched_sid>
     <if_sid>100021</if_sid>
-    <same_field>srcuser</same_field>
-    <not_same_field>srcip</not_same_field>
+    <same_srcuser />
+    <different_srcip />
     <description>Failed VPN login followed by success from a new source</description>
     <group>vpn,</group>
   </rule>
@@ -81,14 +81,14 @@
   <rule id="100501" level="12" frequency="2" timeframe="600">
     <if_matched_sid>100010</if_matched_sid>
     <if_sid>100011</if_sid>
-    <same_field>srcuser</same_field>
+    <same_srcuser />
     <not_same_field>dfir.country</not_same_field>
     <description>Failed login followed by success from an unusual country</description>
     <group>authentication_failures,</group>
   </rule>
 
   <rule id="100600" level="3">
-    <decoded_as>dfir-lab-fields</decoded_as>
+    <decoded_as>dfir-lab</decoded_as>
     <field name="dfir.action">^file$</field>
     <field name="dfir.sha256">^275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f$</field>
     <description>DFIR lab saw the EICAR test-file hash.</description>

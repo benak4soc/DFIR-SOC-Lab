@@ -10,7 +10,7 @@
 | `src/dfir_soc/geo.py` | Distance and speed for impossible travel |
 | `src/dfir_soc/scenarios.py` | The eight stories and the syslog line format |
 | `src/dfir_soc/playbook.py` | MISP enrichment text, recommendation, and IRIS payload |
-| `src/dfir_soc/clients.py` | `POST /api/v2/cases`, `POST /api/v2/alerts`, and MISP `POST /attributes/restSearch` |
+| `src/dfir_soc/clients.py` | `POST /manage/cases/add`, `POST /alerts/add`, and MISP `POST /attributes/restSearch` |
 | `src/dfir_soc/webhook.py` | `GET /health` and `POST /v1/playbook` |
 | `misp/eicar-event.json` | Local MISP event for the EICAR hash |
 | `compose.yaml` | Starts the playbook webhook on `127.0.0.1:8088` |

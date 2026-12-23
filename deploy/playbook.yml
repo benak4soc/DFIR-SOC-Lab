@@ -1,0 +1,7 @@
+# Joins the playbook to the shared lab network so Shuffle, IRIS and MISP can reach it by name.
+services:
+  playbook:
+    restart: unless-stopped
+    networks: {lab: {aliases: [playbook]}}
+networks:
+  lab: {name: dfir-lab, external: true}

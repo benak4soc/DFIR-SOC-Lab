@@ -20,6 +20,7 @@ def build_clients():
             customer_id=int(os.environ.get("IRIS_CUSTOMER_ID", "1")),
             classification_id=int(os.environ.get("IRIS_CLASSIFICATION_ID", "1")),
             severity_id=int(os.environ.get("IRIS_SEVERITY_ID", "4")),
+            status_id=int(os.environ.get("IRIS_ALERT_STATUS_ID", "2")),
         )
     if misp_url and os.environ.get("MISP_API_KEY"):
         misp = MispClient(misp_url, os.environ["MISP_API_KEY"])

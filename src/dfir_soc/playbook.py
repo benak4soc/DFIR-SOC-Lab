@@ -19,7 +19,22 @@ RECOMMENDATIONS = {
 }
 
 
+def unwrap(alert):
+    """Return the Wazuh alert itself. Wazuh's Shuffle integration nests it under all_fields."""
+    inner = alert.get("all_fields")
+    return inner if isinstance(inner, dict) else alert
+
+
+def _field(data, name):
+    """Read a dfir.* field. Wazuh writes them nested: {"dfir": {"sha256": ...}}."""
+    nested = data.get("dfir")
+    if isinstance(nested, dict) and nested.get(name):
+        return nested[name]
+    return data.get(f"dfir.{name}") or data.get(name) or ""
+
+
 def handle_alert(alert, iris, misp):
+    alert = unwrap(alert)
     rule = alert.get("rule") or {}
     rule_id = str(rule.get("id", ""))
     data = alert.get("data") or {}
@@ -56,7 +71,7 @@ def handle_alert(alert, iris, misp):
 def _indicators(data):
     values = []
     srcip = data.get("srcip") or ""
-    sha256 = (data.get("dfir.sha256") or data.get("sha256") or "")
+    sha256 = _field(data, "sha256")
     if srcip:
         values.append(srcip)
     if sha256 and sha256 not in {"-", EICAR_SHA256}:
@@ -65,9 +80,9 @@ def _indicators(data):
         values.append(sha256)
     return {
         "srcip": srcip,
-        "country": data.get("dfir.country") or data.get("country") or "",
+        "country": _field(data, "country"),
         "sha256": sha256,
-        "path": data.get("dfir.path") or data.get("path") or "",
+        "path": _field(data, "path"),
         "lookup": values,
     }
 

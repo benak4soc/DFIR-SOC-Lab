@@ -1,0 +1,10 @@
+# Lab changes to MISP: localhost-only port 8081 and the shared lab network.
+services:
+  misp-nginx:
+    ports: !override
+      - "127.0.0.1:8081:8080"
+    networks:
+      default: {}
+      lab: {aliases: [misp]}
+networks:
+  lab: {name: dfir-lab, external: true}

@@ -1,6 +1,7 @@
 from datetime import timedelta
 from pathlib import Path
 
+from dfir_soc.clients import IrisClient
 from dfir_soc.detect import EICAR_SHA256, evaluate
 from dfir_soc.playbook import handle_alert
 from dfir_soc.scenarios import HOME_COUNTRIES, SCENARIOS, T0, login, syslog_line
@@ -87,3 +88,33 @@ def test_wazuh_rules_use_the_same_ids():
     for scenario in SCENARIOS:
         for rule_id in scenario.rule_ids:
             assert f'id="{rule_id}"' in text
+
+
+def test_playbook_reads_the_alert_wazuh_really_sends():
+    # Shape captured from Wazuh 4.14.10: dfir.* is nested, and the Shuffle integration wraps the alert.
+    alert = {
+        "rule": {"id": "100601", "level": 12, "description": "Suspicious file executed: EICAR test file"},
+        "data": {"srcip": "10.0.0.20", "srcuser": "bob",
+                 "dfir": {"country": "DE", "sha256": EICAR_SHA256, "path": "temp/sample.com"}},
+    }
+    for body in (alert, {"severity": 3, "rule_id": "100601", "all_fields": alert}):
+        plan = handle_alert(body, iris=None, misp=None)
+        assert plan["soc_id"] == "DFIR-100601-bob"
+        assert EICAR_SHA256 in plan["description"]
+        assert "Path: temp/sample.com" in plan["description"]
+
+
+def test_iris_client_uses_the_v2_4_endpoints(monkeypatch):
+    calls = []
+    client = IrisClient("https://iris", "key")
+    monkeypatch.setattr(client, "_post", lambda path, body: calls.append((path, body)))
+    client.create_case("n", "d", "s")
+    client.create_alert("t", "d", "s", {})
+    assert [path for path, _ in calls] == ["/manage/cases/add", "/alerts/add"]
+    assert calls[1][1]["alert_status_id"] == 2
+
+
+def test_decoder_matches_the_syslog_program_name():
+    # Wazuh strips "dfir-lab:" from the message before decoding, so a prematch on it never hits.
+    decoder = Path(__file__).parents[1] / "wazuh" / "decoders" / "dfir-lab-decoder.xml"
+    assert "<program_name>^dfir-lab$</program_name>" in decoder.read_text(encoding="utf-8")

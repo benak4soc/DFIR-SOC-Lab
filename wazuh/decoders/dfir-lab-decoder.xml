@@ -4,7 +4,7 @@
   dfir-lab: action=login result=failure user=alice srcip=203.0.113.10 country=DE service=ssh sha256=- path=-
 -->
 <decoder name="dfir-lab">
-  <prematch>^dfir-lab: </prematch>
+  <program_name>^dfir-lab$</program_name>
 </decoder>
 
 <decoder name="dfir-lab-fields">

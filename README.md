@@ -47,7 +47,6 @@ Home countries are in `wazuh/lists/home-countries.csv`.
 ## Check the detections
 
 ```bash
-cd dfir-soc
 python -m pip install -r requirements.txt
 python -m pytest
 python lab/demo.py
@@ -65,64 +64,38 @@ docker compose up
 
 The webhook listens on `http://127.0.0.1:8088`. `GET /health` returns `{"status":"ok"}`.
 
-## Wire the four platforms
+## Install the platforms
 
-These are the current stable installs. Together they want about 16 GB of RAM, so use a larger machine than a 4 GB laptop.
-
-**Wazuh 4.14.10**
+You need git, openssl and Docker with Compose 2.24.4 or newer, on Linux, macOS, or Windows inside WSL2. Give Docker about 6 GB of RAM for `core` or 16 GB for `full`.
 
 ```bash
-git clone https://github.com/wazuh/wazuh-docker.git -b v4.14.10
-cd wazuh-docker/single-node
-docker compose up -d
+./install.sh core     # Wazuh 4.14.10 and the playbook
+./install.sh full     # core plus Shuffle, DFIR-IRIS v2.4.29 and MISP
+./install.sh send     # send the lab stories to Wazuh and list the alerts
 ```
 
-Dashboard: `https://localhost`. After the manager is healthy, copy the lab content in and restart the manager:
+The script downloads the platforms into `platforms/`, creates certificates, passwords and API keys, moves the clashing ports, and joins the containers to one Docker network called `dfir-lab`. The files in `deploy/` hold the changes to each platform. Every port listens on this computer only. `./install.sh creds` prints the logins and `./install.sh stop` stops the lab.
+
+| Platform | Address |
+|---|---|
+| Wazuh | https://localhost |
+| Shuffle | http://localhost:3001 |
+| DFIR-IRIS | https://localhost:8443 |
+| MISP | http://localhost:8081 |
+
+### Connect Shuffle
+
+This part is done by hand in Shuffle after `./install.sh full`:
+
+1. Create a workflow, add a Webhook trigger, start it, and copy its URL.
+2. Add an HTTP app: POST to `http://playbook:8088/v1/playbook`, body `$exec`, headers `Content-Type: application/json` and `X-Lab-Token: <token>`. `./install.sh creds` prints the token.
+3. Save the workflow, then point Wazuh at it:
 
 ```bash
-docker compose cp ../../dfir-soc/wazuh/decoders/dfir-lab-decoder.xml wazuh.manager:/var/ossec/etc/decoders/dfir-lab-decoder.xml
-docker compose cp ../../dfir-soc/wazuh/rules/dfir-lab-rules.xml wazuh.manager:/var/ossec/etc/rules/dfir-lab-rules.xml
-docker compose exec wazuh.manager chown wazuh:wazuh /var/ossec/etc/decoders/dfir-lab-decoder.xml /var/ossec/etc/rules/dfir-lab-rules.xml
+./install.sh shuffle '<webhook URL>'
 ```
 
-Append `wazuh/integration/shuffle.xml` inside the manager's `/var/ossec/etc/ossec.conf`, with the real Shuffle webhook URL, then restart the manager. Send a lab line from `python lab/demo.py` to the manager log collector, or paste one line into `wazuh-logtest`.
-
-**Shuffle**
-
-```bash
-git clone https://github.com/Shuffle/Shuffle
-cd Shuffle
-docker compose up -d
-```
-
-Create one workflow from scratch:
-
-1. Webhook trigger. Start it and copy the webhook URL into the Wazuh integration.
-2. HTTP app, POST `http://playbook:8088/v1/playbook` (or `http://<host>:8088/v1/playbook` if Shuffle is on another Docker network). Body is the webhook execution, header `X-Lab-Token` from `.env`.
-3. Save and start the workflow.
-
-That HTTP call is the orchestration step: MISP lookup, then IRIS case and alert.
-
-**DFIR-IRIS v2.4.29**
-
-```bash
-git clone https://github.com/dfir-iris/iris-web.git -b v2.4.29
-cd iris-web
-# Follow the repository README to create certificates and the .env file.
-docker compose up -d
-```
-
-Create an API key under **My settings**. Put it in `IRIS_API_KEY`. The playbook uses `POST /api/v2/cases` and `POST /api/v2/alerts`. If IRIS rejects the classification or severity id, set `IRIS_CLASSIFICATION_ID` and `IRIS_SEVERITY_ID` to values from that instance.
-
-**MISP**
-
-```bash
-git clone https://github.com/MISP/misp-docker.git
-cd misp-docker
-docker compose up -d
-```
-
-Create an automation key. Set `MISP_URL` and `MISP_API_KEY`. Add the event in `misp/eicar-event.json` so an EICAR hash comes back as "EICAR antivirus test file". The playbook searches `POST /attributes/restSearch`.
+The playbook uses `POST /manage/cases/add` and `POST /alerts/add` in IRIS, and `POST /attributes/restSearch` in MISP. If IRIS rejects an id, change `IRIS_CLASSIFICATION_ID`, `IRIS_SEVERITY_ID` or `IRIS_ALERT_STATUS_ID` in `.env`. `LAB_TLS_INSECURE=1` accepts IRIS's self-signed certificate; do not use it outside an isolated lab.
 
 ## Log shape
 

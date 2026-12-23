@@ -1,0 +1,20 @@
+# Lab changes to wazuh-docker/single-node: lab decoder and rules, and localhost-only ports.
+services:
+  wazuh.manager:
+    ports: !override
+      - "127.0.0.1:1514:1514"
+      - "127.0.0.1:1515:1515"
+      - "127.0.0.1:55000:55000"
+    volumes:
+      - ${LAB_ROOT}/wazuh/decoders/dfir-lab-decoder.xml:/wazuh-config-mount/etc/decoders/dfir-lab-decoder.xml:ro
+      - ${LAB_ROOT}/wazuh/rules/dfir-lab-rules.xml:/wazuh-config-mount/etc/rules/dfir-lab-rules.xml:ro
+      - ${LAB_ROOT}/deploy/dfir-lab.log:/wazuh-config-mount/logs/dfir-lab.log:ro
+    networks: [default, lab]
+  wazuh.indexer:
+    ports: !override
+      - "127.0.0.1:9200:9200"
+  wazuh.dashboard:
+    ports: !override
+      - "127.0.0.1:443:5601"
+networks:
+  lab: {name: dfir-lab, external: true}
